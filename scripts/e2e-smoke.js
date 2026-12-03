@@ -7,12 +7,21 @@
 //
 //   VD_E2E_SCRIPT="$PWD/scripts/e2e-smoke.js" cargo tauri dev
 //
+// Under `cargo tauri dev` the page comes from Trunk's dev server, so the app's Content
+// Security Policy is not applied. To check the policy too, run a build that embeds the
+// page but keeps this debug hook:
+//
+//   cargo tauri build --debug --no-bundle -- -j 2
+//   VD_E2E_SCRIPT="$PWD/scripts/e2e-smoke.js" target/debug/video-downloader
+//
 // The last line printed is `E2E PASSED` or `E2E FAILED: <reason>`.
 
 (async () => {
   // ---- what to test -------------------------------------------------------------------
   const LINK = "https://www.youtube.com/watch?v=jNQXAC9IVRw"; // 19-second public clip
-  const SAVE_TO = "/tmp/vd-e2e-smoke"; // created by the engine if missing
+  // A new folder for every run, created by the engine. yt-dlp skips a file that is already
+  // there, and a skipped download shows no progress, which this check would call a failure.
+  const SAVE_TO = `/tmp/vd-e2e-smoke/${Date.now()}`;
   // --------------------------------------------------------------------------------------
 
   const say = (message) => window.__TAURI__.event.emit("e2e-log", message);
@@ -52,6 +61,22 @@
   };
   const idle = (now) => !button("Download").disabled && now !== "Checking..." && !now.startsWith("Updating");
 
+  // Content Security Policy. `new Function` is something the policy forbids, so trying it
+  // shows whether the webview enforces the policy. The probe is itself a violation, so it
+  // runs (and its report is allowed to arrive) before violations start being collected.
+  const policy = (await fetch(location.href)).headers.get("content-security-policy");
+  let evalBlocked = false;
+  try {
+    new Function("return 1")();
+  } catch {
+    evalBlocked = true;
+  }
+  await sleep(300);
+  const violations = [];
+  document.addEventListener("securitypolicyviolation", (event) => {
+    violations.push(`${event.violatedDirective} blocked ${event.blockedURI || "inline code"}`);
+  });
+
   const download = async (quality) => {
     choose(quality);
     await sleep(100);
@@ -70,6 +95,9 @@
   try {
     await waitFor("the app to appear", () => all("button").length >= 4 && all("input")[1]?.value !== "", 20_000);
     await say(`started; default folder "${all("input")[1].value}"; startup log: ${JSON.stringify(logLines())}`);
+    await say(`content security policy: ${policy ?? "none (expected under cargo tauri dev)"}; ` +
+      `eval is ${evalBlocked ? "blocked" : "allowed"}`);
+    if (policy && !evalBlocked) throw new Error("a Content Security Policy is sent but the webview does not enforce it");
 
     type(all("input")[0], LINK);
     await sleep(100);
@@ -91,6 +119,8 @@
     await waitFor("the update to finish", idle, 120_000);
     await say(`update engine: status "${status()}", log tail: ${JSON.stringify(logLines().slice(-3))}`);
     if (status() !== "Downloader engine is up to date") throw new Error(`update ended as "${status()}"`);
+
+    if (violations.length > 0) throw new Error(`the page broke its Content Security Policy: ${violations.join("; ")}`);
 
     await say("E2E PASSED");
   } catch (error) {

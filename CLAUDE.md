@@ -18,7 +18,7 @@ A small GUI app that downloads video or audio from YouTube, Facebook and the oth
 - The mini ffmpeg was tested with the real-engine tests (merge, MP3) and, offline, with generated clips for the VP9-to-MP4 merge and remux that 1440p/4K need. A real 1440p/4K download has still not been done.
 - `source/video_downloader.py` is the **behavioural reference** for the rewrite. Do not delete or "clean up" `source/` or `Video Downloader.exe` until the Rust app reaches parity and the user says so.
 - Git: the user created the repository and its GitHub remote (`origin`, branch `main`). `main` holds the Rust rewrite (merged as pull request 1). Commit or push only when asked, and put new work on a branch from `main`. `origin` is an HTTPS URL with no stored credentials on this machine, so `git push origin` fails here; pushing to the SSH URL (`git@github.com:mdtahidulislam/video-downloader-desktop-rust-app.git`) works.
-- Dev machine: Ubuntu 26.04 x86_64, 4 cores, ~11 GB RAM. Installed: Rust 1.100 (rustup, with `wasm32-unknown-unknown`), Trunk 0.22, Tauri CLI 2.13, the Tauri system packages, Node 24, pnpm 12. ffmpeg 8 (apt). yt-dlp is not on `PATH`; the official `yt-dlp_linux` binary sits where the app looks first, `~/.local/share/com.tahidul.videodownloader/engine/yt-dlp`. **Not installed:** deno, JDK, Android SDK/NDK.
+- Dev machine: Ubuntu 26.04 x86_64, 4 cores, ~11 GB RAM. Installed: Rust 1.100 (rustup, with `wasm32-unknown-unknown`), Trunk 0.22, Tauri CLI 2.13, the Tauri system packages, Node 24, pnpm 12. ffmpeg 8 (apt). yt-dlp is not on `PATH`; the official `yt-dlp_linux` binary sits where the app looks first, `~/.local/share/com.tahidul.videodownloader/engine/yt-dlp`. **Not installed:** deno, JDK, Android SDK/NDK. `~/.cargo/bin` is not on `PATH` in non-interactive shells, so scripts and tool-run commands need `export PATH="$HOME/.cargo/bin:$PATH"` first.
 - Memory is tight on this machine: a full parallel build once crashed rustc (SIGSEGV) under swap pressure and passed on retry. If a build dies oddly, rerun it with `-j 2` before suspecting the code.
 
 ## Setup
@@ -47,10 +47,12 @@ The two scripts fill `src-tauri/binaries/`, which is git-ignored. Everything in 
 |---|---|---|
 | Windows 10/11 x64 | 1 | NSIS installer `.exe` |
 | Ubuntu 22.04+ x64 | 1 | `.deb` and `.AppImage` |
-| macOS (Apple Silicon and Intel) | 1 | `.dmg` |
+| macOS 13+ (Apple Silicon and Intel) | 1 | `.dmg` |
 | Android (arm64 first) | 2 | `.apk` / `.aab` |
 
 Every design choice in phase 1 must keep phase 2 possible: responsive layout, no desktop-only assumptions in shared code, engine access behind a trait.
+
+**macOS 13 is the minimum (decided by the user on 2026-12-03).** The Content Security Policy needs `'wasm-unsafe-eval'`, which the macOS webview (the system's WebKit) only knows from Safari 16: macOS 11 has Safari 14, macOS 12 has Safari 15, macOS 13 has Safari 16. On 11 and 12 the policy would probably stop the WASM from starting and leave an empty window; that was read from documentation, not tried on a Mac. The version is set in three places that must agree: `bundle.macOS.minimumSystemVersion` in `src-tauri/tauri.conf.json`, the default in `scripts/build-ffmpeg-mini.sh`, and `MACOSX_DEPLOYMENT_TARGET` in `.github/workflows/build.yml`.
 
 ## Tech stack (decided)
 
@@ -158,6 +160,17 @@ source/                 legacy Python app (reference only)
 - A download command resolves when the download ends; progress and log lines arrive as events meanwhile. Events and the command result are not ordered relative to each other, so the UI ignores progress events once the command has returned.
 - yt-dlp lookup order: copy in the app data directory, else bundled copy (`<resources>/bin/`, copied into the data directory on first use), else `PATH`. ffmpeg: bundled, else `PATH`.
 
+## Content Security Policy
+
+Set in `src-tauri/tauri.conf.json` (`app.security.csp`). The page may load scripts, styles, images and data only from the app itself; nothing from the network.
+
+- `script-src 'self' 'wasm-unsafe-eval'`: the second word is what lets the WASM module start. At build time Tauri adds the hashes of the inline scripts in `index.html` (Trunk writes one to start the WASM), so those run and no other inline script does. No `'unsafe-inline'`, no `'unsafe-eval'`.
+- `connect-src 'self' ipc: http://ipc.localhost`: `'self'` covers the fetch of the `.wasm` file; the other two are Tauri's command channel (`ipc:` on Linux and macOS, `http://ipc.localhost` on Windows). Tauri does not add them by itself; without them commands fall back to a slower channel and log a warning.
+- `img-src 'self' data:`: DaisyUI draws its button texture from a `data:` image inside the CSS.
+- `style-src 'self'`: only `app.css`. An inline `style="..."` attribute or a `<style>` element would be blocked, so keep styling in Tailwind/DaisyUI classes.
+- **Not applied under `cargo tauri dev`**, where the page comes from Trunk's dev server instead of the app. Only a build applies it, so after changing what the UI loads, run the e2e check against a build (see "Commands"). The check fails if the page breaks the policy.
+- Verified on Linux (WebKitGTK) on 2026-12-03: the e2e check passes with the policy applied and no violations; an inline script, an inline style, and a fetch and an image from another host were each blocked. **Not verified on Windows or macOS.** It is also why macOS 13 is the minimum (see "Target platforms").
+
 ## Roadmap
 
 1. Install the toolchain, scaffold the Tauri 2 + Leptos workspace. *(done)*
@@ -192,6 +205,15 @@ VD_E2E_SCRIPT="$PWD/scripts/e2e-smoke.js" cargo tauri dev      # prints `e2e: ..
 
 Nothing outside the app can click in the native window, so the second command is how to verify UI + IPC + engine together. The hook exists in debug builds only. After a change to the UI flow, run it rather than assuming.
 
+The Content Security Policy is not applied under `cargo tauri dev`. To run the same check with it applied (see "Content Security Policy"):
+
+```
+cargo tauri build --debug --no-bundle -- -j 2
+VD_E2E_SCRIPT="$PWD/scripts/e2e-smoke.js" target/debug/video-downloader
+```
+
+Neither run closes the window when it ends; stop it after the last `e2e:` line. Each run saves into a new folder under `/tmp/vd-e2e-smoke/`.
+
 Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it with `-p vd-ui --target wasm32-unknown-unknown`.
 
 ## CI
@@ -218,7 +240,6 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 - **Builds for other OSes.** Tauri builds each OS on that OS. From this Ubuntu machine only the Linux and Android builds are local; Windows and macOS installers come from CI (see "CI"). They build, but have not been tried on a real Windows or macOS machine.
 - **Code signing.** Unsigned builds trigger SmartScreen on Windows and Gatekeeper on macOS. macOS notarization needs a paid Apple Developer account. No decision yet.
 - **Bundle identifier and icon are placeholders.** `tauri.conf.json` uses `com.tahidul.videodownloader` and the stock Tauri icons. The identifier is hard to change after a public release (it names the data folder and the Android package), so confirm it with the user before the first release.
-- **Content Security Policy** is `null` (the template default). Set a real one before release; WASM needs `'wasm-unsafe-eval'`.
 - **JavaScript runtime for YouTube.** yt-dlp now wants an external JS runtime (deno by default) for YouTube and warns that extraction without one is deprecated and may miss formats. Today every height still arrives without one, but that can stop at any yt-dlp or YouTube change. Options: bundle deno (large: tens of MB; measure before deciding), bundle a small runtime such as QuickJS (slower), or use a runtime found on the user's machine. Node is deliberately not enabled by default in yt-dlp, so do not pass `--js-runtimes node` without the user's decision. Needs a decision before release; it also affects installer size.
 - **AppImage notes.** The AppImage bundler adds a `RUNPATH` to the bundled yt-dlp, so that copy no longer matches the official checksum; it still runs, and the first engine update replaces it with the official file. On start the AppImage prints `GStreamer element appsink not found`; that only affects media playback inside the window, which this app does not do.
 - **Engine version after an app upgrade (decided: do nothing).** The app keeps using the yt-dlp copy in its data directory even when a later installer ships a newer one. That is accepted: a stale engine shows up as a failed download, and the app then tells the user to press "Update downloader engine", which fetches the newest release anyway.
