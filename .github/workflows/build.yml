@@ -70,8 +70,9 @@ jobs:
 
     env:
       CARGO_TERM_COLOR: always
-      # Oldest macOS the app and its bundled ffmpeg must run on.
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Oldest macOS the app and its bundled ffmpeg must run on. Keep it equal to
+      # `minimumSystemVersion` in src-tauri/tauri.conf.json.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
 
     steps:
       - uses: actions/checkout@v7

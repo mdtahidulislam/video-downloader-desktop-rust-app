@@ -38,8 +38,10 @@ case "$(uname -s)" in
   Darwin)
     STATIC=""
     JOBS="$(sysctl -n hw.ncpu)"
-    # Oldest macOS the binary must run on (11.0 is the first release for Apple Silicon).
-    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+    # Oldest macOS the binary must run on. Keep it equal to `minimumSystemVersion` in
+    # src-tauri/tauri.conf.json (13.0: the first macOS whose webview accepts the app's
+    # Content Security Policy).
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
     ;;
   *) echo "This script builds ffmpeg for Linux and macOS only." >&2; exit 1 ;;
 esac
