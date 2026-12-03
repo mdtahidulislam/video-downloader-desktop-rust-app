@@ -3,6 +3,8 @@ name = "vd-core"
 description = "Pure, WASM-safe rules shared by the Video Downloader backend and UI"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 serde.workspace = true

@@ -18,7 +18,7 @@ A small GUI app that downloads video or audio from YouTube, Facebook and the oth
 - The mini ffmpeg was tested with the real-engine tests (merge, MP3) and, offline, with generated clips for the VP9-to-MP4 merge and remux that 1440p/4K need. A real 1440p/4K download has still not been done.
 - `source/video_downloader.py` is the **behavioural reference** for the rewrite. Do not delete or "clean up" `source/` or `Video Downloader.exe` until the Rust app reaches parity and the user says so.
 - Git: the user created the repository and its GitHub remote (`origin`, branch `main`). `main` holds the Rust rewrite (merged as pull request 1). Commit or push only when asked, and put new work on a branch from `main`. `origin` is an HTTPS URL with no stored credentials on this machine, so `git push origin` fails here; pushing to the SSH URL (`git@github.com:mdtahidulislam/video-downloader-desktop-rust-app.git`) works.
-- Dev machine: Ubuntu 26.04 x86_64, 4 cores, ~11 GB RAM. Installed: Rust 1.100 (rustup, with `wasm32-unknown-unknown`), Trunk 0.22, Tauri CLI 2.13, the Tauri system packages, Node 24, pnpm 12. ffmpeg 8 (apt). yt-dlp is not on `PATH`; the official `yt-dlp_linux` binary sits where the app looks first, `~/.local/share/com.tahidul.videodownloader/engine/yt-dlp`. **Not installed:** deno, JDK, Android SDK/NDK. `~/.cargo/bin` is not on `PATH` in non-interactive shells, so scripts and tool-run commands need `export PATH="$HOME/.cargo/bin:$PATH"` first.
+- Dev machine: Ubuntu 26.04 x86_64, 4 cores, ~11 GB RAM. Installed: Rust 1.100 (rustup, with `wasm32-unknown-unknown`), Trunk 0.22, Tauri CLI 2.13, cargo-about 0.9.3, the Tauri system packages, Node 24, pnpm 12. ffmpeg 8 (apt). yt-dlp is not on `PATH`; the official `yt-dlp_linux` binary sits where the app looks first, `~/.local/share/com.tahidul.videodownloader/engine/yt-dlp`. **Not installed:** deno, JDK, Android SDK/NDK. `~/.cargo/bin` is not on `PATH` in non-interactive shells, so scripts and tool-run commands need `export PATH="$HOME/.cargo/bin:$PATH"` first.
 - Memory is tight on this machine: a full parallel build once crashed rustc (SIGSEGV) under swap pressure and passed on retry. If a build dies oddly, rerun it with `-j 2` before suspecting the code.
 
 ## Setup
@@ -34,6 +34,7 @@ Then, without sudo:
 ```
 cargo install trunk --locked
 cargo install tauri-cli --version "^2" --locked
+cargo install cargo-about --locked --features cli   # only for scripts/build-notices.sh (after a dependency change)
 pnpm install --dir ui
 scripts/build-ffmpeg-mini.sh     # once: builds src-tauri/binaries/ffmpeg from verified source (proven on Linux here and on macOS in CI)
 scripts/fetch-binaries.sh        # official yt-dlp for this platform, checksum-verified
@@ -48,7 +49,7 @@ The two scripts fill `src-tauri/binaries/`, which is git-ignored. Everything in 
 | Windows 10/11 x64 | 1 | NSIS installer `.exe` |
 | Ubuntu 22.04+ x64 | 1 | `.deb` and `.AppImage` |
 | macOS 13+ (Apple Silicon and Intel) | 1 | `.dmg` |
-| Android (arm64 first) | 2 | `.apk` / `.aab` |
+| Android (arm64 first) | 2 (on hold) | `.apk` / `.aab` |
 
 Every design choice in phase 1 must keep phase 2 possible: responsive layout, no desktop-only assumptions in shared code, engine access behind a trait.
 
@@ -137,6 +138,10 @@ Playlists, download queue, cancel/pause, download history, settings persistence,
 
 ```
 CLAUDE.md
+LICENSE                 MIT: the licence of the project's own code
+THIRD-PARTY-NOTICES.md  what else the installers contain, under which licence, where its source is
+licenses/               licence texts that ship in the installers (rust-crates.txt is generated)
+about.toml, about.hbs   settings and layout for `cargo about` (see "Licences")
 Cargo.toml              workspace root; `ui` is a member but not a default member
 crates/core/            `vd-core`: pure Rust, WASM-safe: quality model, format selectors,
                         yt-dlp argument builder, metadata + progress parsers, shared types
@@ -150,7 +155,8 @@ ui/                     `vd-ui`: Leptos CSR frontend
   input.css             Tailwind + DaisyUI entry
   build-css.mjs         CSS build hook (tooling, not app code)
 scripts/e2e-smoke.js    end-to-end check that runs inside the real window
-                        (later also: fetch yt-dlp binaries, build ffmpeg-mini per OS)
+scripts/fetch-binaries.sh, build-ffmpeg-mini.sh    fill src-tauri/binaries/ (see "Setup")
+scripts/build-notices.sh    regenerates licenses/rust-crates.txt (see "Licences")
 source/                 legacy Python app (reference only)
 ```
 
@@ -171,6 +177,20 @@ Set in `src-tauri/tauri.conf.json` (`app.security.csp`). The page may load scrip
 - **Not applied under `cargo tauri dev`**, where the page comes from Trunk's dev server instead of the app. Only a build applies it, so after changing what the UI loads, run the e2e check against a build (see "Commands"). The check fails if the page breaks the policy.
 - Verified on Linux (WebKitGTK) on 2026-12-03: the e2e check passes with the policy applied and no violations; an inline script, an inline style, and a fetch and an image from another host were each blocked. **Not verified on Windows or macOS.** It is also why macOS 13 is the minimum (see "Target platforms").
 
+## Licences
+
+The project is open source. Its own code is under the **MIT** licence (`LICENSE`; copyright line "Video Downloader contributors"; both chosen by the user on 2026-12-03). The installers also carry other people's software under its own licences. `THIRD-PARTY-NOTICES.md` is the readable account of that and has to stay true: update it when a bundled program, its version or its build changes.
+
+- **The yt-dlp binary is GPLv3+ as a whole.** yt-dlp's own code is Unlicense, but its standalone executables bundle GPL components. The app only starts it as a separate process and is not linked with it, which is why the app itself can be MIT. `scripts/fetch-binaries.sh` fetches yt-dlp's own licence list for the same release into `src-tauri/binaries/LICENSES-yt-dlp.txt`, and a release build refuses to start without it (`src-tauri/build.rs`). The file's name must not start with `yt-dlp`: CI runs the binary as `yt-dlp*`.
+- **ffmpeg is LGPL 2.1+**, with LAME (LGPL 2+) linked in. Keep it that way: never add `--enable-gpl`, `--enable-version3` or `--enable-nonfree` to the configure flags, and never link a GPL library into it (x264 and the like).
+- **Rust libraries:** `licenses/rust-crates.txt` holds every library's licence text. It is generated by `scripts/build-notices.sh` (`cargo about`) and committed. Rerun the script after every change to `Cargo.lock` and commit the result; CI fails otherwise (`scripts/build-notices.sh --check`, a checksum comparison that needs no extra tool). `about.toml` lists the licences a dependency may use, and the script stops on any other: read the licence before adding it to that list, and never accept a library that is only under the GPL or AGPL, because the MIT app is linked with its libraries.
+- **CSS:** Tailwind CSS and daisyUI are MIT; copies of their licence files are in `licenses/`. Refresh them from `ui/node_modules/` on a major upgrade.
+- **In every installer** (`bundle.resources` in `tauri.conf.json`): `LICENSE`, `THIRD-PARTY-NOTICES.md` and `licenses/` go to `<resources>/licenses/`, and yt-dlp's list sits next to the binary in `<resources>/bin/`. Verified in the `.deb` on 2026-12-03; the Windows and macOS installers are built the same way but nobody has looked inside them.
+- Nothing in the UI points at these files (there is no About screen). Adding one is a feature, so it needs the user's yes.
+- **When a release is published** (none has been yet): next to the downloads, say that the installer contains yt-dlp (GPLv3+) and FFmpeg (LGPL 2.1+) and link `THIRD-PARTY-NOTICES.md`. Keep the matching source obtainable from the same place: attach `ffmpeg-9.1.tar.xz`, `lame-3.100.tar.gz` and the `yt-dlp.tar.gz` of the bundled yt-dlp version to the release. The licences make whoever distributes the binaries responsible for the source, even if the upstream links die, and the notices file promises to provide it on request.
+- **Android (on hold):** `youtubedl-android` is GPL-3.0 and would be linked into the app, so the Android build as a whole would have to be distributed under GPL-3.0. MIT code may be combined that way; the notices would need an Android section.
+- This was set up from the licence texts and each project's own statements. It has not been reviewed by a lawyer.
+
 ## Roadmap
 
 1. Install the toolchain, scaffold the Tauri 2 + Leptos workspace. *(done)*
@@ -179,7 +199,7 @@ Set in `src-tauri/tauri.conf.json` (`app.security.csp`). The page may load scrip
 4. Leptos UI to full parity. *(done; verified end to end in the real window)*
 5. Bundled binaries, first-run copy, engine update. *(done on Linux)*
 6. Packaging: Linux locally *(done: .deb and .AppImage)*; Windows and macOS on CI *(installers build; not yet installed or run on a real machine: see "CI")*.
-7. Android.
+7. Android. *(on hold: the user's decision on 2026-12-03; do not start it until they say so)*
 
 ## Commands (proven on this machine unless marked otherwise)
 
@@ -227,6 +247,7 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 - `ui/pnpm-lock.yaml` records the pnpm version. After changing `packageManager`, run a plain `pnpm install` in `ui/`, or the `--frozen-lockfile` install in CI fails.
 - `.gitattributes` keeps `*.sh` as LF. Without it a Windows checkout converts them to CRLF and Git Bash cannot run them.
 - The repository is public, so Actions minutes are free. There is no `gh` CLI on the dev machine. Run, job and step results can be read without signing in from the public REST API (`https://api.github.com/repos/<owner>/<repo>/actions/runs/<id>/jobs`); step logs and artifact downloads answer 403/401 there and need a signed-in browser.
+- The Linux job runs `scripts/build-notices.sh --check`, which fails when `Cargo.lock` has changed since `licenses/rust-crates.txt` was generated (see "Licences"). cargo-about itself is not installed in CI.
 - macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), which lets them start on Apple Silicon but does not satisfy Gatekeeper for a downloaded app. See "Code signing" under open items.
 
 ## Conventions
@@ -238,11 +259,10 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 ## Open items (not decided or not verified)
 
 - **Builds for other OSes.** Tauri builds each OS on that OS. From this Ubuntu machine only the Linux and Android builds are local; Windows and macOS installers come from CI (see "CI"). They build, but have not been tried on a real Windows or macOS machine.
-- **Code signing.** Unsigned builds trigger SmartScreen on Windows and Gatekeeper on macOS. macOS notarization needs a paid Apple Developer account. No decision yet.
-- **Bundle identifier and icon are placeholders.** `tauri.conf.json` uses `com.tahidul.videodownloader` and the stock Tauri icons. The identifier is hard to change after a public release (it names the data folder and the Android package), so confirm it with the user before the first release.
-- **JavaScript runtime for YouTube.** yt-dlp now wants an external JS runtime (deno by default) for YouTube and warns that extraction without one is deprecated and may miss formats. Today every height still arrives without one, but that can stop at any yt-dlp or YouTube change. Options: bundle deno (large: tens of MB; measure before deciding), bundle a small runtime such as QuickJS (slower), or use a runtime found on the user's machine. Node is deliberately not enabled by default in yt-dlp, so do not pass `--js-runtimes node` without the user's decision. Needs a decision before release; it also affects installer size.
+- **Code signing.** Unsigned builds trigger SmartScreen on Windows and Gatekeeper on macOS. macOS notarization needs a paid Apple Developer account. The user asked what it means (2026-12-03) and has not decided; until they do, builds stay unsigned.
+- **Bundle identifier and icon are placeholders.** `tauri.conf.json` uses `com.tahidul.videodownloader` and the stock Tauri icons. The user has no icon yet (said on 2026-12-03), so the stock ones stay until they supply one. The identifier is hard to change after a public release (it names the data folder and the Android package); the user asked what it means and has not confirmed it yet, so confirm it before the first release.
+- **JavaScript runtime for YouTube (set aside by the user on 2026-12-03: do not work on it until they bring it up).** yt-dlp now wants an external JS runtime (deno by default) for YouTube and warns that extraction without one is deprecated and may miss formats. Today every height still arrives without one, but that can stop at any yt-dlp or YouTube change. Options: bundle deno (large: tens of MB; measure before deciding), bundle a small runtime such as QuickJS (slower), or use a runtime found on the user's machine. Node is deliberately not enabled by default in yt-dlp, so do not pass `--js-runtimes node` without the user's decision. Needs a decision before release; it also affects installer size.
 - **AppImage notes.** The AppImage bundler adds a `RUNPATH` to the bundled yt-dlp, so that copy no longer matches the official checksum; it still runs, and the first engine update replaces it with the official file. On start the AppImage prints `GStreamer element appsink not found`; that only affects media playback inside the window, which this app does not do.
 - **Engine version after an app upgrade (decided: do nothing).** The app keeps using the yt-dlp copy in its data directory even when a later installer ships a newer one. That is accepted: a stale engine shows up as a failed download, and the app then tells the user to press "Update downloader engine", which fetches the newest release anyway.
 - **Opening the dev server in a plain browser** (`http://localhost:1420`) logs errors because `window.__TAURI__` only exists inside the Tauri window. To exercise the UI in a browser, define a mock `window.__TAURI__` first.
-- **Licences.** yt-dlp's standalone binaries and `youtubedl-android` carry GPL terms, and ffmpeg carries LGPL terms. Check the obligations before any public release.
 - **macOS Gatekeeper and the updated yt-dlp copy** in the data directory: confirm it still runs after an in-place update.

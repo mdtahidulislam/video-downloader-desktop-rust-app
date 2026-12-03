@@ -2,10 +2,11 @@
 # Puts the engine binaries the installer ships into src-tauri/binaries/:
 #   - yt-dlp: the official release binary for this platform, checked against the release's
 #     SHA-256 list. The newest release by default; pin one with YTDLP_VERSION=2026.11.23.
+#     Its licence list (LICENSES-yt-dlp.txt) is fetched for the same release.
 #   - ffmpeg: on Windows, the mini build that is already in the repository. On Linux it has
 #     to be built once with scripts/build-ffmpeg-mini.sh (this script says so if missing).
 #
-# Run before `cargo tauri build`. Only the Linux path has been exercised so far.
+# Run before `cargo tauri build`.
 #
 # Run:  scripts/fetch-binaries.sh
 set -euo pipefail
@@ -58,6 +59,18 @@ else
   install -m 755 "$TMP/$ASSET" "$OUT_DIR/$YTDLP"
   echo "Checksum OK."
 fi
+
+# --- yt-dlp's licence list ---------------------------------------------------------------
+# The standalone yt-dlp binaries carry third-party code and are GPLv3+ as a whole (see
+# THIRD-PARTY-NOTICES.md). The list of those licences, as published for the very release
+# that was just fetched, has to ship next to the binary. (Its name must not start with
+# "yt-dlp": CI runs the binary as `yt-dlp*`.)
+# (A Windows program ends its lines with CR LF; the CR must not end up in the URL.)
+YTDLP_TAG="$("$OUT_DIR/$YTDLP" --version | tr -d '\r')"
+curl -fsSL --retry 3 -o "$TMP/licences.txt" \
+  "https://raw.githubusercontent.com/yt-dlp/yt-dlp/$YTDLP_TAG/THIRD_PARTY_LICENSES.txt"
+install -m 644 "$TMP/licences.txt" "$OUT_DIR/LICENSES-yt-dlp.txt"
+echo "Licence list of yt-dlp $YTDLP_TAG fetched."
 
 # --- ffmpeg ------------------------------------------------------------------------------
 if [ ! -f "$OUT_DIR/$FFMPEG" ] && [ "$FFMPEG" = "ffmpeg.exe" ]; then

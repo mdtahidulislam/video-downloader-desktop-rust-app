@@ -23,6 +23,12 @@ on:
       - "source/ffmpeg-mini/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      # Licence files: they are bundled into the installers.
+      - "LICENSE"
+      - "THIRD-PARTY-NOTICES.md"
+      - "licenses/**"
+      - "about.toml"
+      - "about.hbs"
 
 permissions:
   contents: read
@@ -137,6 +143,15 @@ jobs:
         run: |
           src-tauri/binaries/yt-dlp* --version
           src-tauri/binaries/ffmpeg* -hide_banner -version
+          # yt-dlp's licence list has to ship with it.
+          test -s src-tauri/binaries/LICENSES-yt-dlp.txt
+
+      # The licence notices of the Rust libraries are committed; this fails when Cargo.lock
+      # has changed since they were generated. One platform is enough (and on Windows the
+      # checkout changes Cargo.lock's line endings, which would change its checksum).
+      - name: Check that the licence notices match Cargo.lock
+        if: runner.os == 'Linux'
+        run: bash scripts/build-notices.sh --check
 
       - name: Test
         run: cargo test

@@ -1,0 +1,22 @@
+# Settings for `cargo about`, which collects the licence notices of every Rust library the
+# app is built from into licenses/rust-crates.txt. Do not run it directly: use
+# scripts/build-notices.sh, which also records the Cargo.lock the list was made from.
+
+# Licences a dependency may use. `cargo about` stops on any other, so a library under a
+# licence nobody has looked at cannot slip in. For a library offered under several licences,
+# the first one in this list that applies is the one recorded.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "MPL-2.0",
+]
+
+# The app's own crates (marked `publish = false`) are not third-party code.
+private = { ignore = true }

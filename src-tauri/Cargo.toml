@@ -3,6 +3,8 @@ name = "video-downloader"
 description = "Download video or audio from YouTube, Facebook and many other sites"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [lib]
 # The `_lib` suffix keeps the library name distinct from the binary name, which Windows
