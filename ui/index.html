@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Video Downloader</title>
+    <!-- Written into the build output by the post_build hook in Trunk.toml (build-css.mjs). -->
+    <link rel="stylesheet" href="/app.css" />
+    <!-- wasm-opt has to be told which WebAssembly features current Rust emits by default,
+         or it rejects the module in release builds. -->
+    <link
+      data-trunk
+      rel="rust"
+      data-wasm-opt="z"
+      data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue"
+    />
+  </head>
+  <body></body>
+</html>

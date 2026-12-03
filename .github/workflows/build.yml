@@ -1,0 +1,151 @@
+# Builds the installers for every desktop platform.
+#
+# Tauri cannot cross-compile, so each platform is built on a runner of that platform.
+# The installers are attached to the workflow run as artifacts (Actions tab > the run >
+# Artifacts). Nothing is published or released from here.
+name: Build installers
+
+on:
+  # Run it by hand from the Actions tab.
+  workflow_dispatch:
+  # Every version tag (v0.1.0, ...).
+  push:
+    tags: ["v*"]
+  # Pull requests that touch anything the build depends on, so a broken build is seen
+  # before it reaches main.
+  pull_request:
+    paths:
+      - ".github/workflows/build.yml"
+      - "scripts/**"
+      - "crates/**"
+      - "src-tauri/**"
+      - "ui/**"
+      - "source/ffmpeg-mini/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or tag replaces the build that is still running.
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      # One platform failing should not hide the result of the others.
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04 on purpose: an installer built against an old glibc/WebKitGTK also runs
+          # on newer Ubuntu releases, but not the other way round.
+          - name: Linux x64
+            os: ubuntu-22.04
+            artifact: linux-x64
+            files: |
+              target/release/bundle/deb/*.deb
+              target/release/bundle/appimage/*.AppImage
+          - name: Windows x64
+            os: windows-2025
+            artifact: windows-x64
+            files: target/release/bundle/nsis/*.exe
+          - name: macOS Apple Silicon
+            os: macos-15
+            artifact: macos-arm64
+            files: target/release/bundle/dmg/*.dmg
+          - name: macOS Intel
+            os: macos-15-intel
+            artifact: macos-x64
+            files: target/release/bundle/dmg/*.dmg
+
+    defaults:
+      run:
+        # Git Bash on Windows, so the same scripts run everywhere.
+        shell: bash
+
+    env:
+      CARGO_TERM_COLOR: always
+      # Oldest macOS the app and its bundled ffmpeg must run on.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config curl wget file gnupg xz-utils \
+            zlib1g-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Trunk and the Tauri CLI (prebuilt)
+        uses: taiki-e/install-action@v2
+        with:
+          # The versions the project is built with locally. tauri-cli is not in this
+          # action's own list, so it is installed through its cargo-binstall fallback.
+          tool: trunk@0.22.2,tauri-cli@2.13.0
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install the CSS tooling
+        working-directory: ui
+        run: pnpm install --frozen-lockfile
+
+      # ffmpeg: Windows uses the binary that is already in the repository; Linux and macOS
+      # build it from verified source, which is cached until the build script changes.
+      - name: Restore the mini ffmpeg
+        if: runner.os != 'Windows'
+        id: ffmpeg
+        uses: actions/cache@v6
+        with:
+          path: src-tauri/binaries/ffmpeg
+          key: ffmpeg-mini-${{ matrix.os }}-${{ hashFiles('scripts/build-ffmpeg-mini.sh') }}
+
+      - name: Build the mini ffmpeg
+        if: runner.os != 'Windows' && steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          # The script verifies the ffmpeg source with gpg, which a macOS runner may lack.
+          if ! command -v gpg >/dev/null 2>&1; then brew install gnupg; fi
+          bash scripts/build-ffmpeg-mini.sh
+
+      - name: Fetch yt-dlp
+        run: bash scripts/fetch-binaries.sh
+
+      - name: Check that the bundled engine runs
+        run: |
+          src-tauri/binaries/yt-dlp* --version
+          src-tauri/binaries/ffmpeg* -hide_banner -version
+
+      - name: Test
+        run: cargo test
+
+      - name: Build the installers
+        run: cargo tauri build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: video-downloader-${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14

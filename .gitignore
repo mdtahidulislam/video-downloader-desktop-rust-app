@@ -1,0 +1,18 @@
+# Rust
+/target/
+
+# Trunk output
+/ui/dist/
+
+# Node (build-time CSS tooling only)
+node_modules/
+
+# Tauri generated schemas
+/src-tauri/gen/schemas
+
+# Engine binaries (yt-dlp, ffmpeg): fetched or built, never committed.
+# See scripts/fetch-binaries.sh and scripts/build-ffmpeg-mini.sh.
+/src-tauri/binaries/
+
+# Legacy Python build leftovers
+__pycache__/

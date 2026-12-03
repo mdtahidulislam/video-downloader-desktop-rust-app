@@ -1,0 +1,3 @@
+# Trunk rebuilds the UI itself; the Tauri dev watcher must not restart the app for UI edits.
+/ui
+/source

@@ -1,0 +1,17 @@
+[build]
+target = "./index.html"
+
+[watch]
+# The shared rules live outside this folder; rebuild when they change too.
+watch = ["./src", "./index.html", "./input.css", "../crates/core/src"]
+
+[serve]
+port = 1420
+open = false
+
+# Tailwind CSS + DaisyUI. Runs after the WASM build and writes app.css straight into the
+# build output, so nothing generated lands in the source tree.
+[[hooks]]
+stage = "post_build"
+command = "node"
+command_arguments = ["build-css.mjs"]

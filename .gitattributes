@@ -1,0 +1,3 @@
+# Shell scripts must keep Unix line endings on every platform. A Windows checkout would
+# otherwise turn them into CRLF and bash (Git Bash in CI) cannot run them.
+*.sh text eol=lf
