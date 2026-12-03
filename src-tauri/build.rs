@@ -8,12 +8,14 @@ fn main() {
     tauri_build::build()
 }
 
-/// Fails a desktop release build when the engine binaries are not in `binaries/`.
+/// Fails a desktop release build when the engine files are not in `binaries/`.
 ///
 /// Everything in that folder is bundled into the installer (`bundle.resources` in
 /// tauri.conf.json). Without yt-dlp and ffmpeg the installer would build fine and then be
-/// unable to download anything, so it is better to stop here. Debug builds are let through:
-/// in development the app falls back to a yt-dlp in its data folder or on `PATH`.
+/// unable to download anything, and without yt-dlp's licence list it would hand out a
+/// GPL-licensed binary without its licences, so it is better to stop here. Debug builds are
+/// let through: in development the app falls back to a yt-dlp in its data folder or on
+/// `PATH`.
 fn require_bundled_engine() {
     println!("cargo:rerun-if-changed=binaries");
     println!("cargo:rerun-if-env-changed=VD_ALLOW_MISSING_ENGINE");
@@ -25,10 +27,12 @@ fn require_bundled_engine() {
         return;
     }
 
+    // Written by scripts/fetch-binaries.sh together with the yt-dlp binary.
+    let licences = "LICENSES-yt-dlp.txt";
     let names = if target_os == "windows" {
-        ["yt-dlp.exe", "ffmpeg.exe"]
+        ["yt-dlp.exe", "ffmpeg.exe", licences]
     } else {
-        ["yt-dlp", "ffmpeg"]
+        ["yt-dlp", "ffmpeg", licences]
     };
     let missing: Vec<&str> = names
         .into_iter()
@@ -37,9 +41,9 @@ fn require_bundled_engine() {
     if !missing.is_empty() {
         panic!(
             "\n\nsrc-tauri/binaries/ is missing {}.\n\
-             Run scripts/fetch-binaries.sh (and scripts/build-ffmpeg-mini.sh on Linux) first,\n\
+             Run scripts/build-ffmpeg-mini.sh (Linux and macOS) and scripts/fetch-binaries.sh first,\n\
              or set VD_ALLOW_MISSING_ENGINE=1 to build without a bundled engine.\n\n",
-            missing.join(" and ")
+            missing.join(", ")
         );
     }
 }

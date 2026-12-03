@@ -51,8 +51,13 @@
     ],
     "category": "Utility",
     "shortDescription": "Download video or audio from YouTube, Facebook and many other sites",
+    "copyright": "Copyright (c) 2026 Video Downloader contributors",
+    "license": "MIT",
     "resources": {
-      "binaries/": "bin/"
+      "binaries/": "bin/",
+      "../LICENSE": "licenses/LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.md": "licenses/THIRD-PARTY-NOTICES.md",
+      "../licenses/": "licenses/"
     },
     "macOS": {
       "signingIdentity": "-",

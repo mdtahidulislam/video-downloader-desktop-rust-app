@@ -3,6 +3,8 @@ name = "vd-ui"
 description = "Leptos (client-side rendered) frontend of Video Downloader; built to WASM by Trunk"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 leptos = { version = "0.8", features = ["csr"] }
