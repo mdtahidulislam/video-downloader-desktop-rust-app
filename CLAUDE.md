@@ -14,9 +14,10 @@ A small GUI app that downloads video or audio from YouTube, Facebook and the oth
 - **Proven against a real yt-dlp (2026.11.23) and the real network:** six `real_engine` tests (metadata, Best and capped-height MP4, M4A, MP3 at 320 kbps, bad link) and an end-to-end run through the real window (`scripts/e2e-smoke.js`: check quality, video download, MP3 download, engine update). The output files were checked with ffprobe (H.264 + AAC in MP4; MP3 at 320 kbps).
 - Not exercised yet: any site other than YouTube.
 - **Linux installers build locally** with `cargo tauri build`: a `.deb` (about 43 MB, uses the system's WebKitGTK) and an `.AppImage` (about 124 MB, carries its own WebKitGTK). Both bundle yt-dlp (41 MB) and the mini ffmpeg (4.7 MB). Each was launched once with an empty data folder and copied the bundled yt-dlp into place correctly. The `.deb` has not been installed with `dpkg -i` (needs sudo), so the installed layout under `/usr` is untested.
+- **CI builds installers for all four desktop targets** (first green run on 2026-12-03, see "CI"): Windows NSIS `.exe`, macOS `.dmg` for Apple Silicon and for Intel, Linux `.deb` and `.AppImage`. The Windows and macOS installers have **not been installed or opened by anyone yet**, so the app has never actually run on those systems.
 - The mini ffmpeg was tested with the real-engine tests (merge, MP3) and, offline, with generated clips for the VP9-to-MP4 merge and remux that 1440p/4K need. A real 1440p/4K download has still not been done.
 - `source/video_downloader.py` is the **behavioural reference** for the rewrite. Do not delete or "clean up" `source/` or `Video Downloader.exe` until the Rust app reaches parity and the user says so.
-- Git: the user created the repository and its GitHub remote (`origin`, branch `main`). Commit or push only when asked.
+- Git: the user created the repository and its GitHub remote (`origin`, branch `main`). `main` holds the Rust rewrite (merged as pull request 1). Commit or push only when asked, and put new work on a branch from `main`. `origin` is an HTTPS URL with no stored credentials on this machine, so `git push origin` fails here; pushing to the SSH URL (`git@github.com:mdtahidulislam/video-downloader-desktop-rust-app.git`) works.
 - Dev machine: Ubuntu 26.04 x86_64, 4 cores, ~11 GB RAM. Installed: Rust 1.100 (rustup, with `wasm32-unknown-unknown`), Trunk 0.22, Tauri CLI 2.13, the Tauri system packages, Node 24, pnpm 12. ffmpeg 8 (apt). yt-dlp is not on `PATH`; the official `yt-dlp_linux` binary sits where the app looks first, `~/.local/share/com.tahidul.videodownloader/engine/yt-dlp`. **Not installed:** deno, JDK, Android SDK/NDK.
 - Memory is tight on this machine: a full parallel build once crashed rustc (SIGSEGV) under swap pressure and passed on retry. If a build dies oddly, rerun it with `-j 2` before suspecting the code.
 
@@ -34,7 +35,7 @@ Then, without sudo:
 cargo install trunk --locked
 cargo install tauri-cli --version "^2" --locked
 pnpm install --dir ui
-scripts/build-ffmpeg-mini.sh     # once: builds src-tauri/binaries/ffmpeg from verified source (Linux proven; macOS unproven)
+scripts/build-ffmpeg-mini.sh     # once: builds src-tauri/binaries/ffmpeg from verified source (proven on Linux here and on macOS in CI)
 scripts/fetch-binaries.sh        # official yt-dlp for this platform, checksum-verified
 ```
 
@@ -77,7 +78,7 @@ There is no Rust library that matches yt-dlp's site coverage, and sites break ol
 - Ship the official standalone yt-dlp release binary for each OS and spawn it as a child process from Rust.
 - The app must work right after install with no extra downloads, so a yt-dlp binary is bundled. On first run it is copied into the app data directory, because install locations are read-only. The app always runs the copy in the data directory.
 - "Update downloader engine" updates that copy in place (`yt-dlp -U`). The Python `.exe` build could not do this; fixing it is a goal of the rewrite.
-- ffmpeg is a minimal static build per OS made with the same configure flags as `source/ffmpeg-mini/build_ffmpeg_mini.sh` (stream copy, remux to mp4, MP3 encode only). `scripts/build-ffmpeg-mini.sh` builds the Linux one (static, about 4.7 MB, ffmpeg 9.1 + a private LAME build); the Windows binary is the one already in `source/ffmpeg-mini/`; the same script has a macOS branch (not static there, since macOS has no static system libraries) that has only been written, not run. Keep the configure flags identical across platforms. Lookup order: bundled ffmpeg, then `ffmpeg` on `PATH`. If none is found, warn the user that 1080p+ needs ffmpeg to merge video and audio.
+- ffmpeg is a minimal static build per OS made with the same configure flags as `source/ffmpeg-mini/build_ffmpeg_mini.sh` (stream copy, remux to mp4, MP3 encode only). `scripts/build-ffmpeg-mini.sh` builds the Linux one (static, about 4.7 MB, ffmpeg 9.1 + a private LAME build); the Windows binary is the one already in `source/ffmpeg-mini/`; the same script has a macOS branch (not static there, since macOS has no static system libraries), which CI builds on both Apple Silicon and Intel. Keep the configure flags identical across platforms. Lookup order: bundled ffmpeg, then `ffmpeg` on `PATH`. If none is found, warn the user that 1080p+ needs ffmpeg to merge video and audio.
 
 **Android (phase 2)**
 
@@ -164,7 +165,7 @@ source/                 legacy Python app (reference only)
 3. Desktop engine and Tauri commands. *(done; verified against real yt-dlp)*
 4. Leptos UI to full parity. *(done; verified end to end in the real window)*
 5. Bundled binaries, first-run copy, engine update. *(done on Linux)*
-6. Packaging: Linux locally *(done: .deb and .AppImage)*; Windows and macOS on CI *(workflow written, never run: see "CI")*.
+6. Packaging: Linux locally *(done: .deb and .AppImage)*; Windows and macOS on CI *(installers build; not yet installed or run on a real machine: see "CI")*.
 7. Android.
 
 ## Commands (proven on this machine unless marked otherwise)
@@ -197,12 +198,13 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 
 `.github/workflows/build.yml` builds the installers on four GitHub-hosted runners: Linux x64 (`ubuntu-22.04`, on purpose, so the result also runs on newer releases), Windows x64, macOS Apple Silicon and macOS Intel. It runs on version tags (`v*`), on pull requests that touch build inputs, and by hand from the Actions tab. Installers are uploaded as run artifacts; nothing is released or published.
 
-- **It has not run yet.** Until a run is green, treat the Windows and macOS paths as unproven: the `cfg(windows)` code in `engine/process.rs`, the macOS branch of `scripts/build-ffmpeg-mini.sh`, and the Windows branch of `scripts/fetch-binaries.sh` have never executed anywhere.
+- **First green run: 2026-12-03** (run 47054827849, commit `37cdc2e`): all four jobs passed, in 8 to 16 minutes each. It proved that the code compiles and `cargo test` passes on Windows and on both macOS architectures, that the macOS branch of `scripts/build-ffmpeg-mini.sh` builds a working ffmpeg on Apple Silicon and Intel, that the Windows branch of `scripts/fetch-binaries.sh` works under Git Bash, that the bundled yt-dlp and ffmpeg start on every runner, and that every installer builds. Zipped artifact sizes: Windows 25 MB, macOS 39 MB each, Linux 160 MB (`.deb` and `.AppImage` together).
+- **Still unproven on Windows and macOS:** nobody has installed or opened those installers, so the window, the first-run engine copy, a real download and the engine update have never run there. The spawn tests in `engine/process.rs` are Unix-only (they use `/bin/sh`), so the `cfg(windows)` spawn code (`CREATE_NO_WINDOW`) has been compiled but never executed.
 - Each job also runs `cargo test`, which is the only place the code is compiled for Windows and macOS.
 - Tool versions are pinned to the ones used locally (Trunk 0.22.2, Tauri CLI 2.13.0, pnpm from `packageManager` in `ui/package.json`). When upgrading one locally, change it in the workflow too.
 - `ui/pnpm-lock.yaml` records the pnpm version. After changing `packageManager`, run a plain `pnpm install` in `ui/`, or the `--frozen-lockfile` install in CI fails.
 - `.gitattributes` keeps `*.sh` as LF. Without it a Windows checkout converts them to CRLF and Git Bash cannot run them.
-- The repository is public, so Actions minutes are free. There is no `gh` CLI on the dev machine; run results have to be read in the browser.
+- The repository is public, so Actions minutes are free. There is no `gh` CLI on the dev machine. Run, job and step results can be read without signing in from the public REST API (`https://api.github.com/repos/<owner>/<repo>/actions/runs/<id>/jobs`); step logs and artifact downloads answer 403/401 there and need a signed-in browser.
 - macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), which lets them start on Apple Silicon but does not satisfy Gatekeeper for a downloaded app. See "Code signing" under open items.
 
 ## Conventions
@@ -213,7 +215,7 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 
 ## Open items (not decided or not verified)
 
-- **Builds for other OSes.** Tauri builds each OS on that OS. From this Ubuntu machine only the Linux and Android builds are local; Windows and macOS need CI (for example GitHub Actions) or real machines. Needs a git repo and a remote first.
+- **Builds for other OSes.** Tauri builds each OS on that OS. From this Ubuntu machine only the Linux and Android builds are local; Windows and macOS installers come from CI (see "CI"). They build, but have not been tried on a real Windows or macOS machine.
 - **Code signing.** Unsigned builds trigger SmartScreen on Windows and Gatekeeper on macOS. macOS notarization needs a paid Apple Developer account. No decision yet.
 - **Bundle identifier and icon are placeholders.** `tauri.conf.json` uses `com.tahidul.videodownloader` and the stock Tauri icons. The identifier is hard to change after a public release (it names the data folder and the Android package), so confirm it with the user before the first release.
 - **Content Security Policy** is `null` (the template default). Set a real one before release; WASM needs `'wasm-unsafe-eval'`.
