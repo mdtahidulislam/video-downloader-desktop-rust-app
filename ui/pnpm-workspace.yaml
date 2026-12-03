@@ -1,0 +1,4 @@
+# @parcel/watcher only serves `tailwindcss --watch`, which this project never uses,
+# and it ships prebuilt binaries anyway: its install script does not need to run.
+allowBuilds:
+  "@parcel/watcher": false

@@ -1,0 +1,12 @@
+{
+  "name": "vd-ui-css",
+  "private": true,
+  "type": "module",
+  "description": "Build-time CSS tooling for the Leptos UI (Tailwind CSS + DaisyUI). No application code.",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5"
+  },
+  "packageManager": "pnpm@12.8.1"
+}
