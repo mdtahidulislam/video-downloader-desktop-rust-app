@@ -139,6 +139,7 @@ Playlists, download queue, cancel/pause, download history, settings persistence,
 
 ```
 CLAUDE.md
+README.md               for users: what the app is, how to install it on Linux and Windows, how to build it
 LICENSE                 MIT: the licence of the project's own code
 THIRD-PARTY-NOTICES.md  what else the installers contain, under which licence, where its source is
 licenses/               licence texts that ship in the installers (rust-crates.txt is generated)
@@ -161,6 +162,7 @@ scripts/build-notices.sh    regenerates licenses/rust-crates.txt (see "Licences"
 source/                 legacy Python app (reference only)
 ```
 
+- `README.md` names things that can change: the installer file names, the `.deb` package name (`video-downloader`), the data folders (from the identifier), the CI artifact names (`video-downloader-linux-x64`, `video-downloader-windows-x64`) and how long CI keeps them (14 days). Change it when one of those changes. Its Windows section was written from Tauri's installer defaults (per-user install, WebView2 fetched if missing, a "Delete the application data" box in the uninstaller) and says that nobody has tried the installer on a real PC; remove that note once someone has.
 - `crates/core` holds every rule that can be a pure function, with unit tests. It must compile for both native and `wasm32-unknown-unknown`, so no tokio, process or filesystem code there.
 - Engine access goes through one `Engine` trait (`src-tauri/src/engine.rs`): `DesktopEngine` spawns yt-dlp, the Android implementation will call the Kotlin plugin. `PlatformEngine` is the alias commands use; it only exists for desktop so far.
 - The UI talks to the backend only through typed Tauri commands (`ui/src/tauri.rs::call`) and one event stream, `engine-event`, carrying `EngineEvent`. Request, response and event types live in `crates/core`.
