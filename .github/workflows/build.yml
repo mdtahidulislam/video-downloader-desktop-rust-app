@@ -2,13 +2,16 @@
 #
 # Tauri cannot cross-compile, so each platform is built on a runner of that platform.
 # The installers are attached to the workflow run as artifacts (Actions tab > the run >
-# Artifacts). Nothing is published or released from here.
+# Artifacts).
+#
+# A version tag (v0.1.0, ...) also publishes them as a GitHub release: see the `release`
+# job at the end. Pull requests and runs started by hand publish nothing.
 name: Build installers
 
 on:
   # Run it by hand from the Actions tab.
   workflow_dispatch:
-  # Every version tag (v0.1.0, ...).
+  # Every version tag (v0.1.0, ...). This is what makes a release.
   push:
     tags: ["v*"]
   # Pull requests that touch anything the build depends on, so a broken build is seen
@@ -165,3 +168,40 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
           retention-days: 14
+
+  # Version tags only: publish the installers as a GitHub release, so that anyone can
+  # download them without signing in. install.sh and the README point at the release's
+  # files. It runs only when every platform above has built.
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # Creating a release needs write access; the build jobs keep the read-only default.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # Every artifact of this run, each in a folder of its own name under dist/.
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+
+      # Renames the installers, fetches the source of the bundled GPL/LGPL programs and
+      # writes the checksums and the release text.
+      - name: Collect the release files
+        run: bash scripts/make-release.sh "$GITHUB_REF_NAME" dist release
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # A rerun for a tag that already has a release: replace its files.
+            gh release upload "$GITHUB_REF_NAME" release/files/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/files/* --verify-tag \
+              --title "Video Downloader ${GITHUB_REF_NAME#v}" --notes-file release/notes.md
+          fi
