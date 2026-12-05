@@ -7,82 +7,57 @@ quality, press Download.
 Video and audio are saved exactly as the site serves them, with no re-encoding, so quality
 never drops. The one exception is the MP3 option, which converts the audio to MP3.
 
-## Get the installer
-
-There is no download page yet. The installers are built by GitHub Actions:
-
-1. Sign in to GitHub. Build files cannot be downloaded without an account.
-2. Open [Build installers](https://github.com/mdtahidulislam/video-downloader-desktop-rust-app/actions/workflows/build.yml)
-   and click the newest run that has a green tick.
-3. At the bottom of that page, under **Artifacts**, download the one for your system:
-
-   | Your system | Artifact | What is inside |
-   |---|---|---|
-   | Linux, 64-bit (x86_64) | `video-downloader-linux-x64` | a `.deb` and an `.AppImage` |
-   | Windows 10 or 11, 64-bit | `video-downloader-windows-x64` | a setup `.exe` |
-
-4. Unzip it.
-
-GitHub deletes these files 14 days after a run. If the newest run has none left, ask the
-maintainer to start a new one (the **Run workflow** button on that page). On Linux you can
-also [build the app yourself](#build-it-yourself-linux).
-
-Every installer already contains yt-dlp and ffmpeg. Nothing else has to be downloaded.
-
-File names carry the version number, so yours may differ from the ones shown below.
+Every installer already contains yt-dlp and ffmpeg. Nothing else has to be downloaded. All
+of them are on the [newest release](https://github.com/mdtahidulislam/video-downloader-desktop-rust-app/releases/latest)
+page.
 
 ## Install on Linux
 
-The installers are built on Ubuntu 22.04, so they run on Ubuntu 22.04 or newer and on
-other distributions of about that age or newer. Pick one of the two files:
+### Ubuntu, Debian, Linux Mint: one command
 
-| File | Use it on | Size |
-|---|---|---|
-| `.deb` | Ubuntu, Debian, Linux Mint and other Debian-based systems | about 45 MB |
-| `.AppImage` | any other distribution, or when you do not want to install anything | about 125 MB |
-
-### With the `.deb`
-
-Open a terminal in the folder that holds the file and run:
+Open a terminal and run:
 
 ```bash
-sudo apt install "./Video Downloader_0.1.0_amd64.deb"
+curl -fsSL https://raw.githubusercontent.com/mdtahidulislam/video-downloader-desktop-rust-app/main/install.sh | sudo bash
 ```
 
-`apt` also installs the two system libraries the app needs (WebKitGTK and GTK 3).
+It asks for your password, downloads the newest version from GitHub, checks the download
+and installs it. When it has finished, start **Video Downloader** from the applications
+menu, or run `video-downloader` in a terminal.
 
-Start the app from the applications menu (**Video Downloader**), or from a terminal:
+- To upgrade later, run the same command again.
+- If the terminal says `curl: command not found`, run `sudo apt install curl` first.
+- You need a 64-bit (x86_64) system with Ubuntu 22.04 or newer, or another distribution of
+  about that age or newer.
 
-```bash
-video-downloader
-```
-
-### With the `.AppImage`
-
-Nothing is installed. Make the file executable once, then run it:
-
-```bash
-chmod +x "Video Downloader_0.1.0_amd64.AppImage"
-./"Video Downloader_0.1.0_amd64.AppImage"
-```
-
-If it stops with an error that mentions FUSE, start it this way instead:
-
-```bash
-./"Video Downloader_0.1.0_amd64.AppImage" --appimage-extract-and-run
-```
-
-### Uninstall on Linux
-
-For the `.deb`:
+To remove the app:
 
 ```bash
 sudo apt remove video-downloader
 ```
 
-For the `.AppImage`, delete the file.
+### Other distributions: the AppImage
 
-Either way, the app's own data stays behind. To remove it too:
+Nothing is installed; it is a single file that you run. Download it, make it executable
+once, then start it:
+
+```bash
+curl -fL -o video-downloader.AppImage https://github.com/mdtahidulislam/video-downloader-desktop-rust-app/releases/latest/download/video-downloader-linux-amd64.AppImage
+chmod +x video-downloader.AppImage
+./video-downloader.AppImage
+```
+
+If it stops with an error that mentions FUSE, start it this way instead:
+
+```bash
+./video-downloader.AppImage --appimage-extract-and-run
+```
+
+To remove it, delete the file.
+
+### Removing the app's own data
+
+Uninstalling leaves the app's data folder behind. To remove it too:
 
 ```bash
 rm -r ~/.local/share/com.tahidul.videodownloader
@@ -99,7 +74,8 @@ Your downloaded videos are not in that folder and are not touched.
 
 You need 64-bit Windows 10 or Windows 11.
 
-1. Double-click `Video Downloader_0.1.0_x64-setup.exe`.
+1. Download [video-downloader-windows-x64-setup.exe](https://github.com/mdtahidulislam/video-downloader-desktop-rust-app/releases/latest/download/video-downloader-windows-x64-setup.exe)
+   and double-click it.
 2. Windows may show a blue box that says **Windows protected your PC**. It appears because
    the installer is not signed with a paid certificate. Click **More info**, then
    **Run anyway**.
@@ -133,9 +109,15 @@ Sites change often, and an old engine then stops working. When a download fails,
 **Update downloader engine** in the app and try again. That fetches the newest yt-dlp; the
 app itself does not need to be reinstalled.
 
+## macOS
+
+The release page also has macOS disk images (`video-downloader-macos-arm64.dmg` for Apple
+Silicon, `video-downloader-macos-x64.dmg` for Intel). Nobody has opened those on a real Mac
+yet, so treat them as untested.
+
 ## Build it yourself (Linux)
 
-This always works, with no GitHub account, but it takes a while and needs developer tools.
+You do not need this to use the app. It is for changing the code.
 
 1. Install the system packages:
 
@@ -161,16 +143,9 @@ This always works, with no GitHub account, but it takes a while and needs develo
    ```
 
 The installers appear in `target/release/bundle/deb/` and `target/release/bundle/appimage/`.
-Install one of them as described above.
 
 If the build stops with a strange compiler crash on a machine with little memory, run the
 last command again as `cargo tauri build -- -j 2`.
-
-## macOS
-
-The same GitHub Actions run also builds macOS disk images (`video-downloader-macos-arm64`
-for Apple Silicon, `video-downloader-macos-x64` for Intel). Nobody has opened those on a
-real Mac yet, so treat them as untested.
 
 ## Licence
 

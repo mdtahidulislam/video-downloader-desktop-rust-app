@@ -7,6 +7,7 @@ A small GUI app that downloads video or audio from YouTube, Facebook and the oth
 - Reply to the user in **Bengali**. Code, identifiers, comments, commit messages and this file stay in English.
 - The user is the sole decision-maker on scope. Anything under "Out of scope" below needs their yes first.
 - **This is a hobby project (said by the user on 2026-12-05).** It lives on GitHub and the user and the people around them use it themselves; there is no plan to publish it anywhere else for now. Do not start or propose release preparation (app naming or identifier, code signing, store rules, release checklists) unless the user brings it up, and do not turn a small choice into research: take the simple default and say so briefly.
+- **Installing has to be one command (asked by the user on 2026-12-05):** they do not want to build anything or fetch files by hand. That is why the installers are published as GitHub releases and `install.sh` exists (see "Releases"). Releases on the project's own GitHub page are wanted; app stores and other outlets are still not.
 
 ## Current state (2026-12-03)
 
@@ -16,6 +17,7 @@ A small GUI app that downloads video or audio from YouTube, Facebook and the oth
 - Not exercised yet: any site other than YouTube.
 - **Linux installers build locally** with `cargo tauri build`: a `.deb` (about 43 MB, uses the system's WebKitGTK) and an `.AppImage` (about 124 MB, carries its own WebKitGTK). Both bundle yt-dlp (41 MB) and the mini ffmpeg (4.7 MB). Each was launched once with an empty data folder and copied the bundled yt-dlp into place correctly. The `.deb` has not been installed with `dpkg -i` (needs sudo), so the installed layout under `/usr` is untested.
 - **CI builds installers for all four desktop targets** (first green run on 2026-12-03, see "CI"): Windows NSIS `.exe`, macOS `.dmg` for Apple Silicon and for Intel, Linux `.deb` and `.AppImage`. The Windows and macOS installers have **not been installed or opened by anyone yet**, so the app has never actually run on those systems.
+- **One-command install on Linux is written but not live yet.** `install.sh` and the release job in CI were added on 2026-12-05 and tested here with stand-ins (see "Releases"). **No release exists yet**: until the first version tag is pushed, the download addresses in `README.md` and `install.sh` answer 404. The release job itself has never run on GitHub, and nobody has run the real `curl ... | sudo bash` (it needs the sudo password).
 - The mini ffmpeg was tested with the real-engine tests (merge, MP3) and, offline, with generated clips for the VP9-to-MP4 merge and remux that 1440p/4K need. A real 1440p/4K download has still not been done.
 - `source/video_downloader.py` is the **behavioural reference** for the rewrite. Do not delete or "clean up" `source/` or `Video Downloader.exe` until the Rust app reaches parity and the user says so.
 - Git: the user created the repository and its GitHub remote (`origin`, branch `main`). `main` holds the Rust rewrite (merged as pull request 1). Commit or push only when asked, and put new work on a branch from `main`. `origin` is an HTTPS URL with no stored credentials on this machine, so `git push origin` fails here; pushing to the SSH URL (`git@github.com:mdtahidulislam/video-downloader-desktop-rust-app.git`) works.
@@ -139,7 +141,8 @@ Playlists, download queue, cancel/pause, download history, settings persistence,
 
 ```
 CLAUDE.md
-README.md               for users: what the app is, how to install it on Linux and Windows, how to build it
+README.md               for users: how to install on Linux (one command) and Windows, how to build it
+install.sh              what the one command runs: downloads the newest release's .deb, checks it, installs it with apt
 LICENSE                 MIT: the licence of the project's own code
 THIRD-PARTY-NOTICES.md  what else the installers contain, under which licence, where its source is
 licenses/               licence texts that ship in the installers (rust-crates.txt is generated)
@@ -159,10 +162,11 @@ ui/                     `vd-ui`: Leptos CSR frontend
 scripts/e2e-smoke.js    end-to-end check that runs inside the real window
 scripts/fetch-binaries.sh, build-ffmpeg-mini.sh    fill src-tauri/binaries/ (see "Setup")
 scripts/build-notices.sh    regenerates licenses/rust-crates.txt (see "Licences")
+scripts/make-release.sh     turns CI's build artifacts into the files and text of a GitHub release (see "Releases")
 source/                 legacy Python app (reference only)
 ```
 
-- `README.md` names things that can change: the installer file names, the `.deb` package name (`video-downloader`), the data folders (from the identifier), the CI artifact names (`video-downloader-linux-x64`, `video-downloader-windows-x64`) and how long CI keeps them (14 days). Change it when one of those changes. Its Windows section was written from Tauri's installer defaults (per-user install, WebView2 fetched if missing, a "Delete the application data" box in the uninstaller) and says that nobody has tried the installer on a real PC; remove that note once someone has.
+- `README.md` and `install.sh` name things that can change: the release file names (set in `scripts/make-release.sh`), the `.deb` package name (`video-downloader`), the data folders (from the identifier) and the repository's address. Change them together. The README's Windows section was written from Tauri's installer defaults (per-user install, WebView2 fetched if missing, a "Delete the application data" box in the uninstaller) and says that nobody has tried the installer on a real PC; remove that note once someone has.
 - `crates/core` holds every rule that can be a pure function, with unit tests. It must compile for both native and `wasm32-unknown-unknown`, so no tokio, process or filesystem code there.
 - Engine access goes through one `Engine` trait (`src-tauri/src/engine.rs`): `DesktopEngine` spawns yt-dlp, the Android implementation will call the Kotlin plugin. `PlatformEngine` is the alias commands use; it only exists for desktop so far.
 - The UI talks to the backend only through typed Tauri commands (`ui/src/tauri.rs::call`) and one event stream, `engine-event`, carrying `EngineEvent`. Request, response and event types live in `crates/core`.
@@ -190,7 +194,7 @@ The project is open source. Its own code is under the **MIT** licence (`LICENSE`
 - **CSS:** Tailwind CSS and daisyUI are MIT; copies of their licence files are in `licenses/`. Refresh them from `ui/node_modules/` on a major upgrade.
 - **In every installer** (`bundle.resources` in `tauri.conf.json`): `LICENSE`, `THIRD-PARTY-NOTICES.md` and `licenses/` go to `<resources>/licenses/`, and yt-dlp's list sits next to the binary in `<resources>/bin/`. Verified in the `.deb` on 2026-12-03; the Windows and macOS installers are built the same way but nobody has looked inside them.
 - Nothing in the UI points at these files (there is no About screen). Adding one is a feature, so it needs the user's yes.
-- **When a release is published** (none has been yet): next to the downloads, say that the installer contains yt-dlp (GPLv3+) and FFmpeg (LGPL 2.1+) and link `THIRD-PARTY-NOTICES.md`. Keep the matching source obtainable from the same place: attach `ffmpeg-9.1.tar.xz`, `lame-3.100.tar.gz` and the `yt-dlp.tar.gz` of the bundled yt-dlp version to the release. The licences make whoever distributes the binaries responsible for the source, even if the upstream links die, and the notices file promises to provide it on request.
+- **Releases carry the notice and the source.** Whoever hands out the binaries is responsible for their source, even if the upstream links die, and the notices file promises to provide it. So `scripts/make-release.sh` writes into every release's text that the installers contain yt-dlp (GPLv3+) and FFmpeg with LAME (LGPL 2.1+), links `THIRD-PARTY-NOTICES.md`, and attaches the matching source: `ffmpeg-<version>.tar.xz`, `lame-<version>.tar.gz` (both versions read from `scripts/build-ffmpeg-mini.sh`) and `yt-dlp-<version>.tar.gz` (the version the bundled binary reports). Do not publish installers any other way without doing the same.
 - **Android (on hold):** `youtubedl-android` is GPL-3.0 and would be linked into the app, so the Android build as a whole would have to be distributed under GPL-3.0. MIT code may be combined that way; the notices would need an Android section.
 - This was set up from the licence texts and each project's own statements. It has not been reviewed by a lawyer.
 
@@ -241,7 +245,7 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 
 ## CI
 
-`.github/workflows/build.yml` builds the installers on four GitHub-hosted runners: Linux x64 (`ubuntu-22.04`, on purpose, so the result also runs on newer releases), Windows x64, macOS Apple Silicon and macOS Intel. It runs on version tags (`v*`), on pull requests that touch build inputs, and by hand from the Actions tab. Installers are uploaded as run artifacts; nothing is released or published.
+`.github/workflows/build.yml` builds the installers on four GitHub-hosted runners: Linux x64 (`ubuntu-22.04`, on purpose, so the result also runs on newer releases), Windows x64, macOS Apple Silicon and macOS Intel. It runs on version tags (`v*`), on pull requests that touch build inputs, and by hand from the Actions tab. Installers are uploaded as run artifacts (kept 14 days, sign-in needed to download). Only a version tag publishes anything: see "Releases".
 
 - **First green run: 2026-12-03** (run 47054827849, commit `37cdc2e`): all four jobs passed, in 8 to 16 minutes each. It proved that the code compiles and `cargo test` passes on Windows and on both macOS architectures, that the macOS branch of `scripts/build-ffmpeg-mini.sh` builds a working ffmpeg on Apple Silicon and Intel, that the Windows branch of `scripts/fetch-binaries.sh` works under Git Bash, that the bundled yt-dlp and ffmpeg start on every runner, and that every installer builds. Zipped artifact sizes: Windows 25 MB, macOS 39 MB each, Linux 160 MB (`.deb` and `.AppImage` together).
 - **Still unproven on Windows and macOS:** nobody has installed or opened those installers, so the window, the first-run engine copy, a real download and the engine update have never run there. The spawn tests in `engine/process.rs` are Unix-only (they use `/bin/sh`), so the `cfg(windows)` spawn code (`CREATE_NO_WINDOW`) has been compiled but never executed.
@@ -252,6 +256,17 @@ Plain `cargo` commands skip `vd-ui` on purpose (it only targets WASM); name it w
 - The repository is public, so Actions minutes are free. There is no `gh` CLI on the dev machine. Run, job and step results can be read without signing in from the public REST API (`https://api.github.com/repos/<owner>/<repo>/actions/runs/<id>/jobs`); step logs and artifact downloads answer 403/401 there and need a signed-in browser.
 - The Linux job runs `scripts/build-notices.sh --check`, which fails when `Cargo.lock` has changed since `licenses/rust-crates.txt` was generated (see "Licences"). cargo-about itself is not installed in CI.
 - macOS builds are ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), which lets them start on Apple Silicon but does not satisfy Gatekeeper for a downloaded app. See "Code signing" under open items.
+
+## Releases
+
+A release is how people get the app without building it. Pushing a version tag makes one; nothing else does.
+
+- **To release:** set the new version in `src-tauri/tauri.conf.json` (and `[workspace.package]` in `Cargo.toml`), merge that to `main`, then tag that commit `v<version>` and push the tag (over the SSH URL, like any push from this machine). The tag starts the four builds; when all have passed, the `release` job publishes the release. Pushing a tag publishes to the public, so do it only when the user says so.
+- **What the `release` job does:** downloads the four build artifacts, runs `scripts/make-release.sh <tag> dist release`, and creates the release with `gh` (the job alone has `contents: write`). The script refuses a tag that does not equal `v` + the version in `tauri.conf.json`. A rerun for a tag that already has a release replaces its files.
+- **File names are fixed and carry no version**, so the newest release always has the same addresses under `https://github.com/mdtahidulislam/video-downloader-desktop-rust-app/releases/latest/download/`: `video-downloader-linux-amd64.deb`, `video-downloader-linux-amd64.AppImage`, `video-downloader-windows-x64-setup.exe`, `video-downloader-macos-arm64.dmg`, `video-downloader-macos-x64.dmg`, plus `SHA256SUMS` and the three source archives (see "Licences").
+- **`install.sh`** (repository root) is what `curl -fsSL https://raw.githubusercontent.com/mdtahidulislam/video-downloader-desktop-rust-app/main/install.sh | sudo bash` runs. It is always read from `main`, so a change to it is live as soon as it is merged. It needs x86_64, apt, curl and root; it downloads the `.deb` and `SHA256SUMS` of the newest release, compares the checksum, and runs `apt-get install`. `VD_RELEASE_URL` points it at another release (or, for testing, a `file://` folder).
+- **Tested on 2026-12-05, on this machine only:** `make-release.sh` against a folder laid out like the downloaded artifacts (the real `.deb` and AppImage, stand-ins for the Windows and macOS files): names, checksums, the three source downloads and the release text came out right, and a wrong tag was refused. `install.sh` piped into bash with stand-ins for root and `apt-get` and a `file://` release: it installed (apt simulated), refused to run without root, refused a tampered download, and removed its temporary folder.
+- **Not tested:** the `release` job on GitHub (the artifact folder layout after `actions/download-artifact@v8` and the `gh release` calls are written from their documentation), and the real one-line command with sudo. Check both when the first tag is pushed.
 
 ## Conventions
 
